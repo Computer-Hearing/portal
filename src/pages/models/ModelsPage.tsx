@@ -30,10 +30,10 @@ function ApiDocsCard() {
           {`\nGET  https://${host}/api/v1/models?project=road\n\n`}
           <span className={styles.comment}># Скачать веса или ONNX по ID модели</span>
           {`\nGET  https://${host}/api/v1/models/{model_id}/weights   `}
-          <span className={styles.comment}>→ .pt</span>
+          <span className={styles.comment}>→ .pth</span>
           {`\nGET  https://${host}/api/v1/models/{model_id}/onnx      `}
           <span className={styles.comment}>→ .onnx</span>
-          {`\n\ncurl -H "Authorization: Bearer $TOKEN" -o model.onnx \\\n  https://${host}/api/v1/models/road-tirespeccnn/onnx`}
+          {`\n\ncurl -H "Authorization: Bearer $TOKEN" -o model.onnx \\\n  https://${host}/api/v1/models/road-model-placeholder/onnx`}
         </pre>
       </div>
     </div>
@@ -88,7 +88,7 @@ export function ModelsPage() {
           <SectionHeader
             as="h1"
             title="Модели"
-            lead="Веса PyTorch (.pt) и ONNX для каждой модели. Нажмите на карточку, чтобы увидеть детали обучения и размерности."
+            lead="Карточки моделей с метриками, описанием обучения и ссылками на артефакты."
           />
         </div>
         <div className={ui.pills} role="group" aria-label="Подпроект">
@@ -98,7 +98,7 @@ export function ModelsPage() {
               active={item.id === projectId}
               onClick={() => selectProject(item.id)}
             >
-              {item.short}
+              {item.shortName}
             </Pill>
           ))}
         </div>
@@ -107,10 +107,10 @@ export function ModelsPage() {
       <div className={styles.grid}>
         {models.map((model) => (
           <ModelCard
-            key={model.name}
+            key={model.id}
             model={model}
             project={project}
-            open={openModel?.name === model.name}
+            open={openModel?.id === model.id}
             onToggle={() => toggleModel(model)}
           />
         ))}

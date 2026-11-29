@@ -31,7 +31,7 @@ function ProjectCard({ project, index, active, onOpen }: ProjectCardProps) {
         <span className={styles.arrow} aria-hidden="true">↗</span>
       </span>
       <span className={styles.projectName}>{project.name}</span>
-      <span className={styles.projectSub}>{project.sub}</span>
+      <span className={styles.projectSub}>{project.subtitle}</span>
     </button>
   );
 }

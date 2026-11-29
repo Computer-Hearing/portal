@@ -332,6 +332,13 @@
   font-weight: 600;
 }
 
+.modelStatus {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font: 400 10px/1.2 var(--font-sans);
+}
+
 .mutedCell {
   color: var(--text-3);
 }

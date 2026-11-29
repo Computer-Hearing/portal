@@ -47,7 +47,7 @@ export function InfoPage() {
               active={item.id === projectId}
               onClick={() => selectProject(item.id)}
             >
-              {item.short}
+              {item.shortName}
             </Pill>
           ))}
         </div>
@@ -88,7 +88,7 @@ export function InfoPage() {
         as="h2"
         size="md"
         title="Подпроекты и датасеты"
-        lead="Описания и цифры — заглушки, заполните реальными данными."
+        lead="Состав датасетов, варианты и ссылки на скачивание."
       />
 
       <div className={styles.datasetGrid}>

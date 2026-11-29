@@ -46,76 +46,92 @@ export function ModelScatter({
       role="group"
       aria-label="Карта моделей: число параметров и accuracy"
     >
-      <div className={styles.plot}>
-        {data.yTicks.map((tick) => (
-          <div key={`y-${tick.label}`} className={styles.axisY} style={{ top: `${tick.position}%` }}>
-            <span className={styles.axisYLabel}>{tick.label}</span>
-          </div>
-        ))}
+      {data.points.length === 0 ? (
+        <div className={styles.empty}>
+          Для этого подпроекта пока нет моделей с метриками — карта появится после обучения.
+        </div>
+      ) : (
+        <div className={styles.plot}>
+          {data.yTicks.map((tick) => (
+            <div
+              key={`y-${tick.label}`}
+              className={styles.axisY}
+              style={{ top: `${tick.position}%` }}
+            >
+              <span className={styles.axisYLabel}>{tick.label}</span>
+            </div>
+          ))}
 
-        {data.xTicks.map((tick) => (
-          <div key={`x-${tick.label}`} className={styles.axisX} style={{ left: `${tick.position}%` }}>
-            <span className={styles.axisXLabel}>{tick.label}</span>
-          </div>
-        ))}
+          {data.xTicks.map((tick) => (
+            <div
+              key={`x-${tick.label}`}
+              className={styles.axisX}
+              style={{ left: `${tick.position}%` }}
+            >
+              <span className={styles.axisXLabel}>{tick.label}</span>
+            </div>
+          ))}
 
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className={styles.pareto}
-          aria-hidden="true"
-        >
-          <polyline
-            points={data.pareto.map((point) => `${point.left},${point.top}`).join(' ')}
-            fill="none"
-            stroke="var(--accent)"
-            strokeOpacity="0.5"
-            strokeWidth="1.5"
-            strokeDasharray="5 5"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-
-        {data.points.map((point) => (
-          <button
-            key={point.id}
-            type="button"
-            className={cn(styles.point, point.best && styles.pointBest)}
-            style={{ left: `${point.left}%`, top: `${point.top}%` }}
-            aria-label={`${point.model.name}: accuracy ${formatAccuracy(
-              point.model.accuracy,
-            )}, ${formatParams(point.model.params)} параметров`}
-            onMouseEnter={() => setHovered(point.id)}
-            onFocus={() => setHovered(point.id)}
-            onMouseLeave={() => setHovered(null)}
-            onBlur={() => setHovered(null)}
-            onClick={() => onSelectModel?.(point.model)}
-          />
-        ))}
-
-        {activePoint ? (
-          <div
-            className={styles.tooltip}
-            style={{
-              left: `${activePoint.left}%`,
-              top: `${activePoint.top}%`,
-              transform: tooltipTransform,
-            }}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className={styles.pareto}
+            aria-hidden="true"
           >
-            <span className={styles.tooltipName}>{activePoint.model.name}</span>
-            <span className={styles.tooltipLine}>
-              acc {formatAccuracy(activePoint.model.accuracy)} ·{' '}
-              {formatParams(activePoint.model.params)} параметров
-            </span>
-            {!isCompact ? (
-              <span className={cn(styles.tooltipLine, styles.tooltipMuted)}>
-                {activePoint.model.arch} · вход {activePoint.model.input.mel} ×{' '}
-                {activePoint.model.input.frames}
+            <polyline
+              points={data.pareto.map((point) => `${point.left},${point.top}`).join(' ')}
+              fill="none"
+              stroke="var(--accent)"
+              strokeOpacity="0.5"
+              strokeWidth="1.5"
+              strokeDasharray="5 5"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+
+          {data.points.map((point) => (
+            <button
+              key={point.id}
+              type="button"
+              className={cn(styles.point, point.best && styles.pointBest)}
+              style={{ left: `${point.left}%`, top: `${point.top}%` }}
+              aria-label={`${point.model.name}: accuracy ${formatAccuracy(
+                point.model.accuracy,
+              )}, ${formatParams(point.model.parameterCount)} параметров`}
+              onMouseEnter={() => setHovered(point.id)}
+              onFocus={() => setHovered(point.id)}
+              onMouseLeave={() => setHovered(null)}
+              onBlur={() => setHovered(null)}
+              onClick={() => onSelectModel?.(point.model)}
+            />
+          ))}
+
+          {activePoint ? (
+            <div
+              className={styles.tooltip}
+              style={{
+                left: `${activePoint.left}%`,
+                top: `${activePoint.top}%`,
+                transform: tooltipTransform,
+              }}
+            >
+              <span className={styles.tooltipName}>{activePoint.model.name}</span>
+              <span className={styles.tooltipLine}>
+                acc {formatAccuracy(activePoint.model.accuracy)} ·{' '}
+                {formatParams(activePoint.model.parameterCount)} параметров
               </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+              {!isCompact ? (
+                <span className={cn(styles.tooltipLine, styles.tooltipMuted)}>
+                  {activePoint.model.architecture ?? 'архитектура не указана'}
+                  {activePoint.model.input
+                    ? ` · вход ${activePoint.model.input.melBins} × ${activePoint.model.input.frames}`
+                    : ''}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {showAxisTitles ? (
         <>

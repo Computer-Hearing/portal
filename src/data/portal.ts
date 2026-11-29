@@ -1,7 +1,14 @@
 // Данные портала: типы, доступ к golden-файлу portal.json и выборки по нему.
-// Всё про проекты, модели и датасеты — в одном месте.
+// portal.json имеет схему v2: у проекта несколько датасетов и вариантов,
+// у моделей — статусы, evaluations и artifacts вместо старых weights.
 import raw from './portal.json';
-import { formatParams, slugify } from '@/lib/format';
+import {
+  formatCount,
+  formatHours,
+  formatParams,
+  formatSampleRate,
+  slugify,
+} from '@/lib/format';
 
 // ---------------------------------------------------------------------------
 // Типы
@@ -9,15 +16,39 @@ import { formatParams, slugify } from '@/lib/format';
 
 export type ProjectId = 'traffic' | 'road' | 'siren' | 'diag';
 
-export interface Dataset {
+export type Status = 'ready' | 'draft' | 'placeholder';
+
+export interface DownloadLink {
+  label: string;
+  format: string;
+  url: string;
+}
+
+export interface DatasetVariant {
+  id: string;
   name: string;
-  slug: string;
-  hours: string;
-  clips: string;
-  sampleRate: string;
-  channels: string;
-  split: string;
-  note: string;
+  status: Status;
+  representation: string;
+  preprocessing: string | null;
+  clipCount: number | null;
+  split: string | null;
+  downloads: DownloadLink[];
+}
+
+export interface Dataset {
+  id: string;
+  name: string;
+  status: Status;
+  description: string;
+  license: string | null;
+  /** Длительность одного клипа в секундах. */
+  durationSeconds: number | null;
+  clipCount: number | null;
+  sampleRateHz: number | null;
+  channels: number | null;
+  split: string | null;
+  downloads: DownloadLink[];
+  variants: DatasetVariant[];
 }
 
 export interface Stat {
@@ -25,39 +56,57 @@ export interface Stat {
   value: string;
 }
 
-export interface Project {
-  id: ProjectId;
-  code: string;
-  name: string;
-  short: string;
-  sub: string;
-  description: string;
-  classes: string[];
-  outClasses: number;
-  dataset: Dataset;
-}
-
 export interface ModelInput {
-  mel: number;
+  representation: string;
+  melBins: number;
   frames: number;
+  channels: number;
 }
 
-export interface ModelWeights {
-  pt: string | null;
-  onnx: string | null;
+export interface TrainingRef {
+  datasetId: string;
+  variantId: string | null;
+}
+
+export interface Evaluation {
+  datasetId: string;
+  variantId: string | null;
+  split: string;
+  metrics: Record<string, number>;
+}
+
+export interface Artifact {
+  format: string;
+  url: string;
 }
 
 export interface Model {
   id: string;
   name: string;
-  arch: string;
-  params: number;
-  accuracy: number;
-  input: ModelInput;
-  weights: ModelWeights;
+  status: Status;
+  description: string;
+  architecture: string | null;
+  parameterCount: number | null;
+  /** Единая accuracy для карточек и графика: test-метрика из evaluations. */
+  accuracy: number | null;
+  input: ModelInput | null;
+  trainingDatasets: TrainingRef[];
+  evaluations: Evaluation[];
+  artifacts: Artifact[];
 }
 
-export type ModelsByProject = Record<ProjectId, Model[]>;
+export interface Project {
+  id: ProjectId;
+  code: string;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  description: string;
+  classes: string[];
+  classesStatus: Status;
+  datasets: Dataset[];
+  models: Model[];
+}
 
 export interface ModelStats {
   count: number;
@@ -65,24 +114,50 @@ export interface ModelStats {
   min: string;
 }
 
-export interface PortalProject extends Project {
-  models: Model[];
-}
-
 export interface PortalData {
   schemaVersion: number;
   updatedAt: string;
-  projects: PortalProject[];
+  name: string;
+  description: string;
+  projects: Project[];
 }
 
+type RawModel = Omit<Model, 'accuracy'>;
+type RawProject = Omit<Project, 'models'> & { models: RawModel[] };
+type RawPortalData = Omit<PortalData, 'projects'> & { projects: RawProject[] };
+
 // ---------------------------------------------------------------------------
-// Доступ к данным
+// Нормализация и проверка
 // ---------------------------------------------------------------------------
 
-const data = raw as unknown as PortalData;
+function normalizeMetricKey(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
-function validatePortalData(portal: PortalData) {
-  if (portal.schemaVersion !== 1) {
+/**
+ * В evaluations лежат разные наборы метрик. Для карточки нужен один
+ * показатель: у traffic это combined accuracy (multitask), у road — accuracy.
+ */
+export function pickAccuracy(model: Pick<Model, 'evaluations'>): number | null {
+  const evaluation = model.evaluations.find((item) => item.split === 'test')
+    ?? model.evaluations[0];
+  if (!evaluation) return null;
+
+  const metrics = new Map<string, number>();
+  for (const [key, value] of Object.entries(evaluation.metrics)) {
+    metrics.set(normalizeMetricKey(key), value);
+  }
+
+  for (const key of ['combined accuracy', 'accuracy', 'category accuracy', 'target accuracy']) {
+    const value = metrics.get(key);
+    if (value != null && Number.isFinite(value)) return value;
+  }
+
+  return null;
+}
+
+function validatePortalData(portal: RawPortalData) {
+  if (portal.schemaVersion !== 2) {
     throw new Error(`portal.json: unsupported schema version ${portal.schemaVersion}`);
   }
   if (!Array.isArray(portal.projects) || portal.projects.length === 0) {
@@ -91,40 +166,99 @@ function validatePortalData(portal: PortalData) {
 
   const projectIds = new Set<string>();
   const modelIds = new Set<string>();
+  const datasetKeys = new Set<string>();
+  const statuses = new Set<Status>(['ready', 'draft', 'placeholder']);
+
+  const assertStatus = (status: Status, where: string) => {
+    if (!statuses.has(status)) {
+      throw new Error(`portal.json: ${where} has unsupported status "${status}"`);
+    }
+  };
 
   for (const project of portal.projects) {
     if (projectIds.has(project.id)) {
       throw new Error(`portal.json: duplicate project id "${project.id}"`);
     }
     projectIds.add(project.id);
+    assertStatus(project.classesStatus, `project "${project.id}" classes`);
 
-    if (project.models.length === 0) {
-      throw new Error(`portal.json: project "${project.id}" has no models`);
+    if (!Array.isArray(project.datasets) || project.datasets.length === 0) {
+      throw new Error(`portal.json: project "${project.id}" has no datasets`);
     }
-    if (!project.dataset?.name) {
-      throw new Error(`portal.json: project "${project.id}" has no dataset`);
+    if (!Array.isArray(project.models)) {
+      throw new Error(`portal.json: project "${project.id}" has no models array`);
+    }
+
+    const datasets = new Map<string, Dataset>();
+    for (const dataset of project.datasets) {
+      const key = `${project.id}/${dataset.id}`;
+      if (datasetKeys.has(key)) {
+        throw new Error(`portal.json: duplicate dataset id "${dataset.id}" in "${project.id}"`);
+      }
+      datasetKeys.add(key);
+      datasets.set(dataset.id, dataset);
+      assertStatus(dataset.status, `dataset "${dataset.id}"`);
+
+      const variantIds = new Set<string>();
+      for (const variant of dataset.variants) {
+        if (variantIds.has(variant.id)) {
+          throw new Error(
+            `portal.json: duplicate variant id "${variant.id}" in dataset "${dataset.id}"`,
+          );
+        }
+        variantIds.add(variant.id);
+        assertStatus(variant.status, `variant "${variant.id}"`);
+      }
     }
 
     for (const model of project.models) {
-      const expectedId = `${project.id}-${slugify(model.name)}`;
-      if (model.id !== expectedId) {
-        throw new Error(
-          `portal.json: model "${model.name}" has id "${model.id}", expected "${expectedId}"`,
-        );
+      if (!model.id) {
+        throw new Error(`portal.json: model "${model.name}" has no id`);
       }
       if (modelIds.has(model.id)) {
         throw new Error(`portal.json: duplicate model id "${model.id}"`);
       }
       modelIds.add(model.id);
+      assertStatus(model.status, `model "${model.id}"`);
 
-      if (!model.weights || !('pt' in model.weights) || !('onnx' in model.weights)) {
-        throw new Error(`portal.json: model "${model.name}" has no weights links`);
+      const refs = [
+        ...model.trainingDatasets.map((ref) => ({ ref, where: 'trainingDatasets' })),
+        ...model.evaluations.map((ref) => ({ ref, where: 'evaluations' })),
+      ];
+      for (const { ref, where } of refs) {
+        const dataset = datasets.get(ref.datasetId);
+        if (!dataset) {
+          throw new Error(
+            `portal.json: model "${model.id}" ${where} references unknown dataset "${ref.datasetId}"`,
+          );
+        }
+        if (ref.variantId && !dataset.variants.some((variant) => variant.id === ref.variantId)) {
+          throw new Error(
+            `portal.json: model "${model.id}" ${where} references unknown variant "${ref.variantId}"`,
+          );
+        }
       }
     }
   }
 }
 
-if (import.meta.env.DEV) validatePortalData(data);
+const rawData = raw as unknown as RawPortalData;
+if (import.meta.env.DEV) validatePortalData(rawData);
+
+const data: PortalData = {
+  ...rawData,
+  projects: rawData.projects.map((project) => ({
+    ...project,
+    models: project.models.map((model) => ({
+      ...model,
+      accuracy: pickAccuracy(model),
+    })),
+  })),
+};
+
+// ---------------------------------------------------------------------------
+// Доступ к данным
+// ---------------------------------------------------------------------------
 
 export function getPortalData(): PortalData {
   return data;
@@ -134,11 +268,11 @@ export function getPortalData(): PortalData {
 // Проекты
 // ---------------------------------------------------------------------------
 
-export function getProjects(): PortalProject[] {
+export function getProjects(): Project[] {
   return data.projects;
 }
 
-export function getProject(id: string | null | undefined): PortalProject {
+export function getProject(id: string | null | undefined): Project {
   const project = data.projects.find((item) => item.id === id) ?? data.projects[0];
   if (!project) throw new Error('portal.json: projects must not be empty');
   return project;
@@ -148,15 +282,55 @@ export function isProjectId(value: string | null | undefined): value is ProjectI
   return data.projects.some((project) => project.id === value);
 }
 
-export function getProjectStats(project: Project): Stat[] {
+export function getDatasetHours(dataset: Dataset): number | null {
+  if (dataset.clipCount == null || dataset.durationSeconds == null) return null;
+  return (dataset.clipCount * dataset.durationSeconds) / 3600;
+}
+
+export function getDatasetLabel(dataset: Dataset): string {
+  if (dataset.status === 'ready') return `Датасет · ${dataset.name}`;
+  const suffix = dataset.status === 'draft' ? 'черновик' : 'заглушка';
+  return dataset.name.toLowerCase().includes(suffix)
+    ? dataset.name
+    : `${dataset.name} · ${suffix}`;
+}
+
+export function getDatasetStats(project: Project, dataset: Dataset): Stat[] {
   return [
-    { label: 'Объём', value: project.dataset.hours },
-    { label: 'Клипов', value: project.dataset.clips },
+    { label: 'Объём', value: formatHours(getDatasetHours(dataset)) },
+    { label: 'Клипов', value: formatCount(dataset.clipCount) },
     { label: 'Классов', value: String(project.classes.length) },
-    { label: 'Частота', value: project.dataset.sampleRate },
-    { label: 'Каналы', value: project.dataset.channels },
-    { label: 'Train / val / test', value: project.dataset.split },
+    { label: 'Частота', value: formatSampleRate(dataset.sampleRateHz) },
+    { label: 'Каналы', value: dataset.channels == null ? '—' : String(dataset.channels) },
+    { label: 'Лицензия', value: dataset.license ?? '—' },
   ];
+}
+
+/** Статистика по основному (первому) датасету проекта. */
+export function getProjectStats(project: Project): Stat[] {
+  const dataset = project.datasets[0];
+  if (!dataset) {
+    return [
+      { label: 'Объём', value: '—' },
+      { label: 'Клипов', value: '—' },
+      { label: 'Классов', value: String(project.classes.length) },
+      { label: 'Частота', value: '—' },
+      { label: 'Каналы', value: '—' },
+      { label: 'Лицензия', value: '—' },
+    ];
+  }
+  return getDatasetStats(project, dataset);
+}
+
+export function getModelDatasetNames(project: Project, model: Model): string[] {
+  return model.trainingDatasets.map((ref) => {
+    const dataset = project.datasets.find((item) => item.id === ref.datasetId);
+    if (!dataset) return ref.datasetId;
+    const variant = ref.variantId
+      ? dataset.variants.find((item) => item.id === ref.variantId)
+      : null;
+    return variant ? `${dataset.name} · ${variant.name}` : dataset.name;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -171,23 +345,46 @@ export function getModelId(projectId: ProjectId, model: Model): string {
   return model.id || `${projectId}-${slugify(model.name)}`;
 }
 
-export function getBestAccuracy(models: Model[]): number {
-  return models.reduce((best, model) => Math.max(best, model.accuracy), 0);
+export function getBestAccuracy(models: Model[]): number | null {
+  let best: number | null = null;
+  for (const model of models) {
+    if (model.accuracy == null) continue;
+    if (best == null || model.accuracy > best) best = model.accuracy;
+  }
+  return best;
 }
 
-export function getMinParams(models: Model[]): number {
-  return models.reduce((min, model) => Math.min(min, model.params), Number.POSITIVE_INFINITY);
+export function getMinParams(models: Model[]): number | null {
+  let min: number | null = null;
+  for (const model of models) {
+    if (model.parameterCount == null) continue;
+    if (min == null || model.parameterCount < min) min = model.parameterCount;
+  }
+  return min;
 }
 
 export function getModelsByAccuracy(models: Model[]): Model[] {
-  return [...models].sort((a, b) => b.accuracy - a.accuracy);
+  return [...models].sort((a, b) => {
+    if (a.accuracy == null && b.accuracy == null) {
+      return (a.parameterCount ?? 0) - (b.parameterCount ?? 0) || a.name.localeCompare(b.name);
+    }
+    if (a.accuracy == null) return 1;
+    if (b.accuracy == null) return -1;
+    return (
+      b.accuracy - a.accuracy
+      || (a.parameterCount ?? 0) - (b.parameterCount ?? 0)
+      || a.name.localeCompare(b.name)
+    );
+  });
 }
 
 export function getModelStats(projectId: ProjectId): ModelStats {
   const models = getModels(projectId);
+  const best = getBestAccuracy(models);
+  const min = getMinParams(models);
   return {
     count: models.length,
-    best: getBestAccuracy(models).toFixed(3),
-    min: formatParams(getMinParams(models)),
+    best: best == null ? '—' : best.toFixed(3),
+    min: min == null ? '—' : formatParams(min),
   };
 }

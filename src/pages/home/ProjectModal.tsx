@@ -1,7 +1,12 @@
-import type { MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Project } from '@/data/portal';
-import { getModelsByAccuracy, getModels, getModelId, getProjectStats } from '@/data/portal';
+import type { Model, Project, Status } from '@/data/portal';
+import {
+  getDatasetLabel,
+  getDatasetStats,
+  getModelId,
+  getModels,
+  getModelsByAccuracy,
+} from '@/data/portal';
 import { formatAccuracy, formatParams } from '@/lib/format';
 import { Button, LinkButton, Chip, IconButton, StatGrid } from '@/ui/ui';
 import { Modal } from '@/ui/Modal';
@@ -14,26 +19,24 @@ interface ProjectModalProps {
   onClose: () => void;
 }
 
-const stopPlaceholder = (event: MouseEvent<HTMLAnchorElement>) => {
-  event.preventDefault();
+const STATUS_LABELS: Record<Status, string> = {
+  ready: 'готова',
+  draft: 'черновик',
+  placeholder: 'заглушка',
 };
 
 export function ProjectModal({ project, onClose }: ProjectModalProps) {
   const navigate = useNavigate();
   const models = getModelsByAccuracy(getModels(project.id));
-  const stats = getProjectStats(project);
-
-  const openModel = (modelName: string) => {
-    const model = models.find((item) => item.name === modelName);
-    if (!model) return;
-    navigate(`/models?project=${project.id}&model=${getModelId(project.id, model)}`);
-  };
+  const downloads = project.datasets.flatMap((dataset) =>
+    dataset.downloads.map((download) => ({ ...download, dataset: dataset.name })),
+  );
 
   return (
     <Modal onClose={onClose} labelledBy="project-modal-title">
       <div className={styles.header}>
         <div className={styles.headerText}>
-          <span className={styles.eyebrow}>{project.code} · ПОДПРОЕКТ</span>
+          <span className={styles.eyebrow}>{project.code} · подпроект</span>
           <h2 id="project-modal-title" className={styles.modalTitle}>
             {project.name}
           </h2>
@@ -47,13 +50,18 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
         <div className={styles.modalSummary}>
           <p className={styles.modalDescription}>{project.description}</p>
 
-          <div className={styles.datasetBlock}>
-            <span className={styles.sectionLabel}>ДАТАСЕТ · {project.dataset.name}</span>
-            <StatGrid stats={stats} compact />
-          </div>
+          {project.datasets.map((dataset) => (
+            <div key={dataset.id} className={styles.datasetBlock}>
+              <span className={styles.sectionLabel}>{getDatasetLabel(dataset)}</span>
+              <StatGrid stats={getDatasetStats(project, dataset)} compact />
+            </div>
+          ))}
 
           <div className={styles.classesBlock}>
-            <span className={styles.sectionLabel}>КЛАССЫ</span>
+            <span className={styles.sectionLabel}>
+              Классы
+              {project.classesStatus === 'ready' ? '' : ' · черновик'}
+            </span>
             <div className={styles.classes}>
               {project.classes.map((item) => (
                 <Chip key={item}>{item}</Chip>
@@ -61,30 +69,39 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
             </div>
           </div>
 
-          <div className={styles.links}>
-            <LinkButton href="#" onClick={stopPlaceholder}>
-              Kaggle · {project.dataset.slug}
-            </LinkButton>
-            <LinkButton href="#" onClick={stopPlaceholder}>
-              Google Drive
-            </LinkButton>
-          </div>
+          {downloads.length > 0 ? (
+            <div className={styles.links}>
+              {downloads.map((download) => (
+                <LinkButton
+                  key={`${download.dataset}-${download.label}-${download.url}`}
+                  href={download.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={download.dataset}
+                >
+                  {download.label} · {download.format}
+                </LinkButton>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className={styles.chartColumn}>
-          <span className={styles.sectionLabel}>КАРТА МОДЕЛЕЙ · ПАРАМЕТРЫ × ACCURACY</span>
+          <span className={styles.sectionLabel}>Карта моделей: параметры × accuracy</span>
           <ModelScatter
             projectId={project.id}
             size="sm"
             framed
             showAxisTitles={false}
-            onSelectModel={(model) => openModel(model.name)}
+            onSelectModel={(model) => {
+              navigate(`/models?project=${project.id}&model=${getModelId(project.id, model)}`);
+            }}
           />
         </div>
       </div>
 
       <div className={styles.modelsSection}>
-        <span className={styles.sectionLabel}>МОДЕЛИ ПОДПРОЕКТА · {models.length}</span>
+        <span className={styles.sectionLabel}>Модели подпроекта: {models.length}</span>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
@@ -98,16 +115,21 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
               </tr>
             </thead>
             <tbody>
-              {models.map((model) => (
-                <tr key={model.name} className={styles.tableRow}>
-                  <td className={styles.modelName}>{model.name}</td>
-                  <td className={styles.mutedCell}>{model.arch}</td>
-                  <td className={styles.accuracyCell}>{formatAccuracy(model.accuracy)}</td>
-                  <td className={styles.monoCell}>{formatParams(model.params)}</td>
-                  <td className={styles.monoCell}>
-                    {model.input.mel} × {model.input.frames}
+              {models.map((model: Model) => (
+                <tr key={model.id} className={styles.tableRow}>
+                  <td className={styles.modelName}>
+                    {model.name}
+                    <span className={styles.modelStatus}>{STATUS_LABELS[model.status]}</span>
                   </td>
-                  <td className={styles.monoCell}>1 × {project.outClasses}</td>
+                  <td className={styles.mutedCell}>{model.architecture ?? '—'}</td>
+                  <td className={styles.accuracyCell}>{formatAccuracy(model.accuracy)}</td>
+                  <td className={styles.monoCell}>{formatParams(model.parameterCount)}</td>
+                  <td className={styles.monoCell}>
+                    {model.input ? `${model.input.melBins} × ${model.input.frames}` : '—'}
+                  </td>
+                  <td className={styles.monoCell}>
+                    {model.status === 'placeholder' ? '—' : `1 × ${project.classes.length}`}
+                  </td>
                 </tr>
               ))}
             </tbody>

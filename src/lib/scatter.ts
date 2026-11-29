@@ -1,15 +1,11 @@
 import type { Model, ProjectId } from '@/data/portal';
 import { getModelId } from '@/data/portal';
-import { formatParams } from './format';
 
-export const SCATTER_DOMAIN = {
-  xMax: 1_600_000,
-  yMin: 0.68,
-  yMax: 0.92,
-} as const;
-
-export const SCATTER_X_TICKS = [0, 400_000, 800_000, 1_200_000, 1_600_000];
-export const SCATTER_Y_TICKS = [0.7, 0.75, 0.8, 0.85, 0.9];
+export interface ScatterDomain {
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
 
 export interface ScatterPoint {
   model: Model;
@@ -29,28 +25,84 @@ export interface ScatterData {
   pareto: Array<{ left: number; top: number }>;
   xTicks: ScatterTick[];
   yTicks: ScatterTick[];
+  domain: ScatterDomain | null;
 }
 
-export function xPercent(params: number): number {
-  return (params / SCATTER_DOMAIN.xMax) * 100;
+/** Округляет вверх до «красивого» значения: 1, 2, 2.5 или 5 × 10^n. */
+export function niceCeil(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const exponent = 10 ** Math.floor(Math.log10(value));
+  const fraction = value / exponent;
+  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  return nice * exponent;
 }
 
-export function yPercent(accuracy: number): number {
-  const { yMin, yMax } = SCATTER_DOMAIN;
-  return (1 - (accuracy - yMin) / (yMax - yMin)) * 100;
+export function xPercent(params: number, xMax: number): number {
+  return xMax > 0 ? (params / xMax) * 100 : 0;
+}
+
+export function yPercent(accuracy: number, yMin: number, yMax: number): number {
+  const span = yMax - yMin;
+  return span > 0 ? (1 - (accuracy - yMin) / span) * 100 : 0;
+}
+
+function buildDomain(models: Model[]): ScatterDomain {
+  const maxParams = Math.max(...models.map((model) => model.parameterCount ?? 0));
+  const xMax = niceCeil(maxParams * 1.15);
+
+  const accuracies = models.map((model) => model.accuracy ?? 0);
+  const min = Math.min(...accuracies);
+  const max = Math.max(...accuracies);
+  const pad = Math.max(0.01, (max - min) * 0.15);
+
+  let yMin = Math.max(0, Math.floor((min - pad) * 100) / 100);
+  let yMax = Math.min(1, Math.ceil((max + pad) * 100) / 100);
+  if (yMax - yMin < 0.02) {
+    yMin = Math.max(0, yMin - 0.01);
+    yMax = Math.min(1, yMax + 0.01);
+  }
+
+  return { xMax, yMin, yMax };
+}
+
+function formatAxisTick(value: number): string {
+  if (value === 0) return '0';
+  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(2))} M`;
+  if (value >= 1_000) return `${Number((value / 1_000).toFixed(0))} K`;
+  return String(value);
 }
 
 export function buildScatterData(models: Model[], projectId: ProjectId): ScatterData {
-  const sortedByParams = [...models].sort((a, b) => a.params - b.params);
-  const bestNames = new Set<string>();
+  const plottable = models.filter(
+    (model) =>
+      model.parameterCount != null
+      && Number.isFinite(model.parameterCount)
+      && model.parameterCount > 0
+      && model.accuracy != null
+      && Number.isFinite(model.accuracy),
+  );
+
+  if (plottable.length === 0) {
+    return { points: [], pareto: [], xTicks: [], yTicks: [], domain: null };
+  }
+
+  const domain = buildDomain(plottable);
+  const sortedByParams = [...plottable].sort(
+    (a, b) => (a.parameterCount ?? 0) - (b.parameterCount ?? 0),
+  );
+  const bestModels = new Set<Model>();
   const pareto: Array<{ left: number; top: number }> = [];
 
   let bestAccuracy = -1;
   for (const model of sortedByParams) {
-    if (model.accuracy > bestAccuracy) {
-      bestAccuracy = model.accuracy;
-      bestNames.add(model.name);
-      pareto.push({ left: xPercent(model.params), top: yPercent(model.accuracy) });
+    const accuracy = model.accuracy ?? 0;
+    if (accuracy > bestAccuracy) {
+      bestAccuracy = accuracy;
+      bestModels.add(model);
+      pareto.push({
+        left: xPercent(model.parameterCount ?? 0, domain.xMax),
+        top: yPercent(accuracy, domain.yMin, domain.yMax),
+      });
     }
   }
 
@@ -58,18 +110,22 @@ export function buildScatterData(models: Model[], projectId: ProjectId): Scatter
     points: sortedByParams.map((model) => ({
       model,
       id: getModelId(projectId, model),
-      left: xPercent(model.params),
-      top: yPercent(model.accuracy),
-      best: bestNames.has(model.name),
+      left: xPercent(model.parameterCount ?? 0, domain.xMax),
+      top: yPercent(model.accuracy ?? 0, domain.yMin, domain.yMax),
+      best: bestModels.has(model),
     })),
     pareto,
-    xTicks: SCATTER_X_TICKS.map((value) => ({
-      position: xPercent(value),
-      label: value === 0 ? '0' : formatParams(value).replace('.00', ''),
+    xTicks: [0, 0.25, 0.5, 0.75, 1].map((share) => ({
+      position: share * 100,
+      label: formatAxisTick(share * domain.xMax),
     })),
-    yTicks: SCATTER_Y_TICKS.map((value) => ({
-      position: yPercent(value),
-      label: value.toFixed(2),
-    })),
+    yTicks: [0, 0.25, 0.5, 0.75, 1].map((share) => {
+      const value = domain.yMax - share * (domain.yMax - domain.yMin);
+      return {
+        position: share * 100,
+        label: value.toFixed(3),
+      };
+    }),
+    domain,
   };
 }
