@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_API_HOST?: string;
   readonly VITE_INFERENCE_URL?: string;
+  readonly VITE_AUTH_LOGIN_URL?: string;
+  readonly VITE_AUTH_BASE_URL?: string;
 }
 
 interface ImportMeta {

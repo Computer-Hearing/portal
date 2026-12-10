@@ -24,6 +24,9 @@ services:
       args:
         # Откуда портал загружает модуль инференса
         VITE_INFERENCE_URL: ${VITE_INFERENCE_URL:-https://inference.kuronami.fun/inference.js}
+        # Форма входа и API авторизации (auth-proxy)
+        VITE_AUTH_LOGIN_URL: ${VITE_AUTH_LOGIN_URL:-https://storage.yandexcloud.net/computer-hearing/auth-login/auth-login.js}
+        VITE_AUTH_BASE_URL: ${VITE_AUTH_BASE_URL:-https://auth.kuronami.fun}
         # Хост API для примеров на странице моделей; без него — [API_HOST]
         # VITE_API_HOST: https://api.example.com
     expose:

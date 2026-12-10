@@ -13,6 +13,17 @@ export default defineConfig({
     // three.js lives in the lazily loaded CarViewer chunk (~650 kB)
     chunkSizeWarningLimit: 800,
   },
+  server: {
+    proxy: {
+      // В dev форма входа грузится через Vite: у S3 CORS открыт только для
+      // www.kuronami.fun. В production auth.ts ходит в хранилище напрямую.
+      '/vendor/auth-login.js': {
+        target: 'https://storage.yandexcloud.net',
+        changeOrigin: true,
+        rewrite: () => '/computer-hearing/auth-login/auth-login.js',
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     css: true,
