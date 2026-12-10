@@ -115,7 +115,8 @@
 .active .index { color: var(--accent-link); }
 .navArrow { margin-left: auto; font-size: 19px; opacity: 0; }
 .active .navArrow, .navItem:hover .navArrow { opacity: 1; }
-.authAction { appearance: none; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; margin-top: 24px; padding: 12px 14px; border: 1px solid var(--border); background: transparent; color: var(--text-3); font: 500 13px/1.3 var(--font-sans); text-align: left; text-decoration: none; cursor: pointer; }
+.authActions { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+.authAction { appearance: none; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--border); background: transparent; color: var(--text-3); font: 500 13px/1.3 var(--font-sans); text-align: left; text-decoration: none; cursor: pointer; }
 .authAction:hover { background: var(--surface-3); border-color: var(--border-hover); color: var(--text); }
 .authAction:disabled { cursor: wait; opacity: 0.6; }
 .authActionMark { margin-left: auto; color: var(--accent-link); opacity: 0; }

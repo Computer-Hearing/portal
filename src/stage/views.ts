@@ -20,6 +20,7 @@ const HOME: StageView = { azimuth: 42, polar: 74, distance: 10, shiftX: 0.2, shi
 const VIEWS: Record<string, StageView> = {
   '/': HOME,
   '/tools': { azimuth: 90, polar: 78, distance: 10.5, shiftX: 0.24, shiftY: 0.14 },
+  '/account': { azimuth: 112, polar: 76, distance: 10.5, shiftX: 0.25, shiftY: 0.14 },
   '/inference': { azimuth: 148, polar: 70, distance: 10.5, shiftX: 0.26, shiftY: 0.14 },
   '/info': { azimuth: 24, polar: 52, distance: 11, shiftX: 0.24, shiftY: 0.12 },
   '/models': { azimuth: -32, polar: 80, distance: 10, shiftX: 0.24, shiftY: 0.14 },

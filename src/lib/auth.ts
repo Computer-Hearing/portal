@@ -146,12 +146,64 @@ export async function fetchMe(signal?: AbortSignal): Promise<AuthUser | null> {
   return (await response.json()) as AuthUser;
 }
 
-/** Завершает сессию на auth-сервисе и снимает UI-флаг. */
+/**
+ * Завершает сессию на auth-сервисе и снимает UI-флаг.
+ * Делаем запрос напрямую, а не через бандл формы: выход доступен и на
+ * публичных страницах, где auth-login.js ещё не загружен.
+ */
 export async function logout(): Promise<void> {
   try {
-    const module = await loadAuthLogin();
-    await module.logout(AUTH_BASE_URL);
+    const response = await fetch(`${AUTH_BASE_URL}/api/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+
+    if (!response.ok && response.status !== 401) {
+      throw new Error(`auth /api/logout: ${response.status}`);
+    }
   } finally {
     clearLoggedIn();
+  }
+}
+
+// Разделы, которые после выхода нельзя оставлять открытыми.
+const PROTECTED_PATHS = ['/tools', '/account'];
+
+export function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PATHS.some(
+    (protectedPath) => pathname === protectedPath || pathname.startsWith(`${protectedPath}/`),
+  );
+}
+
+/**
+ * Куда вернуться после выхода: остаёмся на текущей публичной странице,
+ * а из защищённого раздела уходим на главную.
+ */
+export function logoutDestination(pathname: string, search = '', hash = ''): string {
+  if (!pathname || isProtectedPath(pathname)) return '/';
+  return `${pathname}${search}${hash}`;
+}
+
+/** Выходит и перезагружает текущую страницу (или главную из защищённой). */
+export async function logoutAndReturn(): Promise<void> {
+  const destination = logoutDestination(
+    window.location.pathname,
+    window.location.search,
+    window.location.hash,
+  );
+
+  try {
+    await logout();
+  } catch (error) {
+    console.error('Failed to log out', error);
+  } finally {
+    // replace: кнопка «Назад» не должна возвращать на страницу,
+    // где ещё показано авторизованное состояние.
+    window.location.replace(destination);
   }
 }

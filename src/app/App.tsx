@@ -7,6 +7,7 @@ import { InferencePage } from '@/pages/inference/InferencePage';
 import { ModelsPage } from '@/pages/models/ModelsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { LoginPage } from '@/pages/login/LoginPage';
+import { AccountPage } from '@/pages/account/AccountPage';
 import { useMediaQuery, useScrolledPast } from '@/lib/hooks';
 import {
   isWeakDevice, readChoice, saveChoice, STATIC_ONLY_QUERY,
@@ -99,6 +100,7 @@ export function App() {
           <Route element={<RequireAuth />}>
             <Route path="tools/*" element={<ToolsPage />} />
           </Route>
+          <Route path="account" element={<AccountPage />} />
           <Route path="inference" element={<InferencePage />} />
           <Route path="info" element={<InfoPage />} />
           <Route path="models" element={<ModelsPage />} />
