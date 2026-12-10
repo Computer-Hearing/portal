@@ -22,6 +22,8 @@ COPY . .
 # в коде используются значения по умолчанию.
 ARG VITE_INFERENCE_URL
 ARG VITE_API_HOST
+ARG VITE_AUTH_LOGIN_URL
+ARG VITE_AUTH_BASE_URL
 RUN npm run build
 
 FROM caddy:alpine

@@ -60,7 +60,8 @@ docker compose up -d --build
 | URL | Экран |
 | --- | --- |
 | `/` | Главная: описание проекта, подпроекты, команды |
-| `/tools` | Инструменты (MLflow, Grafana, Portainer) |
+| `/login` | Вход через auth-proxy (вне общей оболочки) |
+| `/tools` | Инструменты; доступны только после входа |
 | `/inference` | Инференс: модуль сервиса audio-inference-service |
 | `/info?project=road` | Карта моделей и датасеты |
 | `/models?project=siren` | Каталог моделей |
@@ -81,7 +82,8 @@ src/
   main.tsx
   app/
     App.tsx            # маршруты и общая разметка: сцена, меню, страница
-    Header.tsx         # меню «Разделы»
+    Header.tsx         # меню «Разделы», вход и выход
+    RequireAuth.tsx    # защита закрытых разделов
     app.module.css
   stage/               # фон позади всех страниц: 3D-сцена (отдельный чанк) или изображение
     Stage.tsx          # React-обёртка живой сцены: холст, ракурс по адресу
@@ -96,8 +98,9 @@ src/
   pages/
     home/              # главная: Hero, Teams, ProjectModal, StageOffer, home.module.css
     info/              # «Информация»: InfoPage, DatasetCard
+    login/             # «Вход»: отдельная страница с auth-login.js
     models/            # «Модели»: ModelsPage (+ блок про API), ModelCard
-    tools/             # «Инструменты»
+    tools/             # «Инструменты»; админки добавляются сюда же
     inference/         # «Инференс»: загрузка модуля audio-inference-service
     NotFoundPage.tsx
   ui/                  # общее для нескольких страниц
@@ -106,7 +109,7 @@ src/
   data/
     portal.json        # golden-данные
     portal.ts          # типы, доступ к данным и выборки
-  lib/                 # format, scatter, hooks — чистые функции и хуки
+  lib/                 # format, scatter, hooks, auth — чистые функции и хуки
   styles/              # tokens.css (дизайн-токены), global.css
 images/                # фотографии команд (WebP)
 scripts/
@@ -139,6 +142,39 @@ VITE_INFERENCE_URL=http://localhost:8080/inference.js npm run dev
 ```
 
 По умолчанию — `https://inference.kuronami.fun/inference.js`.
+
+## Авторизация
+
+Раздел `/tools` закрыт для неавторизованных. Админки и другие внутренние
+инструменты добавляются внутрь `/tools`, поэтому попадают под ту же защиту.
+
+- `/login` — отдельная страница вне общей оболочки. Она загружает бандл
+  `auth-login.js` и монтирует форму входа; свои светлые стили бандла не
+  конфликтуют с тёмным порталом.
+- После входа auth-сервис ставит HttpOnly-куку `sid`, а портал запоминает
+  только UI-флаг в `sessionStorage`. При входе в закрытый раздел сессия всё
+  равно проверяется запросом `GET /user/me` с `credentials: 'include'`.
+- Роль портал не проверяет: если прав недостаточно, auth-proxy вернёт `403`
+  на своих маршрутах.
+- `?next=` принимает путь портала или абсолютный `http(s)`-адрес. Хосты
+  проверяет auth-сервис (`ALLOWED_REDIRECT_HOSTS`), поэтому после входа можно
+  вернуться в админку на поддомене.
+- Кнопка «Войти» / «Выйти» находится в меню «Разделы».
+
+Адреса задаются при сборке:
+
+```bash
+VITE_AUTH_LOGIN_URL=https://storage.yandexcloud.net/computer-hearing/auth-login/auth-login.js
+VITE_AUTH_BASE_URL=https://auth.kuronami.fun
+```
+
+В dev бандл по умолчанию идёт через Vite-proxy `/vendor/auth-login.js`
+(см. `vite.config.ts`), потому что CORS бакета открыт только для
+`https://www.kuronami.fun`. В production портал грузит файл из хранилища
+напрямую. `npm run preview` собирает production-вариант, поэтому на
+localhost ему тоже нужен CORS бакета или другой `VITE_AUTH_LOGIN_URL`.
+Auth-сервис должен разрешать origin портала с credentials и принимать
+`www.kuronami.fun` в `ALLOWED_REDIRECT_HOSTS`.
 
 ## Оформление и 3D-сцена
 

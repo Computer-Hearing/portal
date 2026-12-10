@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import {
+  isLoggedIn, logout as authLogout, subscribeAuth,
+} from '@/lib/auth';
 import { cn } from '@/ui/ui';
 import styles from './app.module.css';
 
@@ -14,10 +17,14 @@ const NAV_ITEMS = [
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  const [authed, setAuthed] = useState(isLoggedIn);
+  const [loggingOut, setLoggingOut] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
 
   useEffect(() => { setOpen(false); }, [pathname]);
+
+  useEffect(() => subscribeAuth(() => setAuthed(isLoggedIn())), []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -31,6 +38,20 @@ export function Header() {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previousOverflow; };
   }, [open]);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await authLogout();
+    } catch (error) {
+      console.error('Failed to log out', error);
+    } finally {
+      window.location.assign('/login');
+    }
+  }
+
+  const loginNext = encodeURIComponent(`${pathname}${search}`);
 
   return (
     <>
@@ -63,6 +84,17 @@ export function Header() {
               </NavLink>
             ))}
           </nav>
+          {authed ? (
+            <button type="button" className={styles.authAction} onClick={handleLogout} disabled={loggingOut}>
+              <span>{loggingOut ? 'Выходим…' : 'Выйти'}</span>
+              <span className={styles.authActionMark} aria-hidden="true">→</span>
+            </button>
+          ) : (
+            <Link className={styles.authAction} to={`/login?next=${loginNext}`}>
+              <span>Войти</span>
+              <span className={styles.authActionMark} aria-hidden="true">→</span>
+            </Link>
+          )}
           <div className={styles.railFooter}><span className={styles.statusDot} /> АКУСТИЧЕСКОЕ ВОСПРИЯТИЕ<br />Компьютерный слух для беспилотных автомобилей</div>
         </div>
       </dialog>

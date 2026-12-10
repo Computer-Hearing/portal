@@ -6,6 +6,7 @@ import { InfoPage } from '@/pages/info/InfoPage';
 import { InferencePage } from '@/pages/inference/InferencePage';
 import { ModelsPage } from '@/pages/models/ModelsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { LoginPage } from '@/pages/login/LoginPage';
 import { useMediaQuery, useScrolledPast } from '@/lib/hooks';
 import {
   isWeakDevice, readChoice, saveChoice, STATIC_ONLY_QUERY,
@@ -14,6 +15,7 @@ import {
 import { isHomePath } from '@/stage/views';
 import { cn } from '@/ui/ui';
 import { Header } from './Header';
+import { RequireAuth } from './RequireAuth';
 import styles from './app.module.css';
 
 // three.js и модель грузятся отдельным чанком: они не задерживают появление
@@ -91,9 +93,12 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="login" element={<LoginPage />} />
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />
-          <Route path="tools" element={<ToolsPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="tools/*" element={<ToolsPage />} />
+          </Route>
           <Route path="inference" element={<InferencePage />} />
           <Route path="info" element={<InfoPage />} />
           <Route path="models" element={<ModelsPage />} />
