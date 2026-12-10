@@ -58,24 +58,28 @@ export function LoginPage() {
 
   return (
     <main className={styles.page}>
-      {status !== 'ready' ? (
-        <div className={styles.status} role={status === 'error' ? 'alert' : 'status'}>
-          {status === 'loading' ? (
-            <>
-              <Spinner />
-              <p>Загружаем форму входа…</p>
-            </>
-          ) : (
-            <>
-              <p>Не удалось загрузить форму входа.</p>
-              <code>{AUTH_LOGIN_URL}</code>
-              {error ? <p className={styles.error}>{error}</p> : null}
-              <Link className={styles.back} to="/">Вернуться на главную</Link>
-            </>
-          )}
-        </div>
-      ) : null}
-      <div ref={hostRef} className={styles.host} />
+      <div className={styles.topbar}>
+        <Link className={styles.back} to="/">← На главную</Link>
+      </div>
+      <div className={styles.body}>
+        {status !== 'ready' ? (
+          <div className={styles.status} role={status === 'error' ? 'alert' : 'status'}>
+            {status === 'loading' ? (
+              <>
+                <Spinner />
+                <p>Загружаем форму входа…</p>
+              </>
+            ) : (
+              <>
+                <p>Не удалось загрузить форму входа.</p>
+                <code>{AUTH_LOGIN_URL}</code>
+                {error ? <p className={styles.error}>{error}</p> : null}
+              </>
+            )}
+          </div>
+        ) : null}
+        <div ref={hostRef} className={styles.host} />
+      </div>
     </main>
   );
 }

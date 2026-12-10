@@ -1,16 +1,33 @@
 /* Страница входа живёт вне Layout: бандл auth-login.js приносит свои стили. */
 
 .page {
-  position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
 }
 
+/* Верхняя панель остаётся видимой и поверх загрузки, и над светлой формой. */
+.topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .host {
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow-y: auto;
 }
 
@@ -54,10 +71,21 @@
 }
 
 .back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   color: var(--accent-link);
+  font: 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
   text-decoration: none;
 }
 
 .back:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 0 16px;
+  }
 }

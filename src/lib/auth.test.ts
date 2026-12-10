@@ -5,6 +5,9 @@ import {
   clearLoggedIn,
   fetchMe,
   isLoggedIn,
+  isProtectedPath,
+  logout,
+  logoutDestination,
   safeNextTarget,
   setLoggedIn,
   subscribeAuth,
@@ -52,6 +55,21 @@ describe('auth', () => {
     expect(safeNextTarget('', '/home')).toBe('/home');
   });
 
+  it('returns to the current public page after logout, but not to a protected one', () => {
+    expect(isProtectedPath('/tools')).toBe(true);
+    expect(isProtectedPath('/tools/mlflow')).toBe(true);
+    expect(isProtectedPath('/account')).toBe(true);
+    expect(isProtectedPath('/account/settings')).toBe(true);
+    expect(isProtectedPath('/toolsomething')).toBe(false);
+
+    expect(logoutDestination('/tools', '?tab=ml')).toBe('/');
+    expect(logoutDestination('/tools/mlflow')).toBe('/');
+    expect(logoutDestination('/account')).toBe('/');
+    expect(logoutDestination('/models', '?project=siren', '#model')).toBe('/models?project=siren#model');
+    expect(logoutDestination('/')).toBe('/');
+    expect(logoutDestination('')).toBe('/');
+  });
+
   it('returns null for a session without a valid cookie', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       status: 401,
@@ -86,5 +104,27 @@ describe('auth', () => {
 
     await expect(fetchMe()).resolves.toEqual(user);
     await expect(fetchMe()).rejects.toThrow('auth /user/me: 500');
+  });
+
+  it('logs out through the auth API and clears the UI flag', async () => {
+    setLoggedIn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await logout();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${AUTH_BASE_URL}/api/logout`,
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    );
+    expect(isLoggedIn()).toBe(false);
+  });
+
+  it('clears the UI flag even when the logout request fails', async () => {
+    setLoggedIn();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+
+    await expect(logout()).rejects.toThrow('network down');
+    expect(isLoggedIn()).toBe(false);
   });
 });
