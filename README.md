@@ -55,6 +55,30 @@ docker compose up -d --build
 - Внешний шлюз направляет `www.kuronami.fun` на контейнер `portal_caddy:80`
   в сети `computer-hearing`.
 
+## Данные портала
+
+`src/data/portal.json` — встроенный fallback. При старте портал сразу рисует
+его, параллельно запрашивает актуальную копию и, если она прошла проверку,
+заменяет данные без перезагрузки страницы. Обновление файла в S3 не требует
+пересборки портала.
+
+- production: `https://storage.yandexcloud.net/computer-hearing/portal.json`;
+- dev: Vite-proxy `/vendor/portal.json` (не зависит от CORS бакета);
+- переопределение: `VITE_PORTAL_DATA_URL=... npm run dev` или
+  одноимённый build arg в `docker-compose.yaml`.
+
+Ошибка сети, HTTP, JSON или валидации оставляет встроенные данные. Проверяются
+схема v2, известные проекты (`traffic`, `road`, `siren`, `diag`), уникальные
+id, ссылки на датасеты и варианты, а также `http(s)`-адреса скачиваний и
+артефактов. Обновляются только данные внутри этих четырёх проектов.
+
+CORS бакета должен разрешать `GET`/`HEAD` с origin `https://www.kuronami.fun`
+(настраивается в консоли Yandex Cloud для бакета `computer-hearing`).
+Для `npm run preview` на localhost понадобится либо CORS для его origin,
+либо другой `VITE_PORTAL_DATA_URL`. Запрос идёт с `cache: 'no-cache'`;
+у объекта в S3 также стоит выставить `Cache-Control: no-cache`, чтобы CDN
+и браузер не отдавали старую копию.
+
 ## Маршруты
 
 | URL | Экран |
@@ -85,6 +109,7 @@ src/
     App.tsx            # маршруты и общая разметка: сцена, меню, страница
     Header.tsx         # меню «Разделы», вход и выход
     RequireAuth.tsx    # защита закрытых разделов
+    PortalDataLoader.tsx # фоновая загрузка удалённого portal.json
     app.module.css
   stage/               # фон позади всех страниц: 3D-сцена (отдельный чанк) или изображение
     Stage.tsx          # React-обёртка живой сцены: холст, ракурс по адресу
@@ -109,8 +134,10 @@ src/
     ui.tsx             # Button, IconButton, Pill, Chip, Spinner, SectionHeader, StatGrid, cn
     Modal.tsx  icons.tsx  ModelScatter.tsx
   data/
-    portal.json        # golden-данные
-    portal.ts          # типы, доступ к данным и выборки
+    portal.json        # встроенный fallback golden-данных
+    portal.ts          # типы, валидация, хранилище и выборки
+    portalRemote.ts    # загрузка свежей копии и применение данных
+    usePortalData.ts   # подписка React-страниц на обновления
   lib/                 # format, scatter, hooks, auth — чистые функции и хуки
   styles/              # tokens.css (дизайн-токены), global.css
 images/                # фотографии команд (WebP)
@@ -120,9 +147,10 @@ public/
   favicon.svg
 ```
 
-Данные вынесены в единый golden-файл `data/portal.json`: модели вложены
-в проекты, у каждой модели есть стабильный `id` и блок `weights` (ссылки
-пока `null`). Типы, доступ к данным и выборки — в `data/portal.ts`.
+Данные вынесены в `data/portal.json`: модели вложены в проекты, у каждой
+модели есть стабильный `id`, оценки `evaluations` и ссылки `artifacts`.
+Встроенный файл — fallback; при старте `portalRemote.ts` пытается обновить
+его из S3. Типы, проверка и доступ к данным — в `data/portal.ts`.
 Расчёты — в чистых функциях (`lib/scatter.ts`, `lib/format.ts`), поэтому
 их можно тестировать без DOM. Тесты лежат рядом с кодом (`*.test.ts`):
 форматирование, golden-данные, ID моделей, парето-фронт и блок команд.

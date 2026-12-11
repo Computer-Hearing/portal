@@ -1,17 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Model } from '@/data/portal';
+import rawPortal from './portal.json';
 import {
+  applyPortalData,
   getDatasetHours,
   getDatasetStats,
   getModelId,
   getModelStats,
   getModels,
   getModelsByAccuracy,
+  getPortalData,
   getProject,
   getProjects,
   isProjectId,
+  parsePortalData,
   pickAccuracy,
+  resetPortalData,
+  subscribePortalData,
 } from '@/data/portal';
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+afterEach(() => {
+  resetPortalData();
+});
 
 const PROJECT_MODEL_COUNTS = {
   traffic: 5,
@@ -161,5 +175,72 @@ describe('portal golden data (schema v2)', () => {
     expect(isProjectId('siren')).toBe(true);
     expect(isProjectId('unknown')).toBe(false);
     expect(isProjectId(null)).toBe(false);
+  });
+});
+
+describe('portal data validation and updates', () => {
+  it('accepts the golden payload as remote data and derives accuracy', () => {
+    const parsed = parsePortalData(rawPortal);
+    const traffic = parsed.projects.find((project) => project.id === 'traffic');
+    const mobileNet = traffic?.models.find((model) => model.name === 'MobileNet 1.0');
+
+    expect(parsed.projects).toHaveLength(4);
+    expect(mobileNet?.accuracy).toBeCloseTo(0.895, 3);
+  });
+
+  it('rejects unsupported schema versions and unknown projects', () => {
+    const badSchema = clone(rawPortal);
+    badSchema.schemaVersion = 1;
+    expect(() => parsePortalData(badSchema)).toThrow(/schema version/);
+
+    const unknownProject = clone(rawPortal);
+    unknownProject.projects[0].id = 'unknown';
+    expect(() => parsePortalData(unknownProject)).toThrow(/unsupported project id/);
+
+    expect(() => parsePortalData(null)).toThrow(/expected an object/);
+    expect(() => parsePortalData([])).toThrow(/expected an object/);
+  });
+
+  it('rejects duplicate ids and broken references', () => {
+    const duplicateProject = clone(rawPortal);
+    duplicateProject.projects[1].id = duplicateProject.projects[0].id;
+    expect(() => parsePortalData(duplicateProject)).toThrow(/duplicate project id/);
+
+    const brokenRef = clone(rawPortal);
+    brokenRef.projects[0].models[0].trainingDatasets[0].datasetId = 'missing';
+    expect(() => parsePortalData(brokenRef)).toThrow(/unknown dataset/);
+  });
+
+  it('rejects non-HTTP download and artifact URLs', () => {
+    const badDownload = clone(rawPortal);
+    badDownload.projects[0].datasets[0].downloads[0].url = 'javascript:alert(1)';
+    expect(() => parsePortalData(badDownload)).toThrow(/HTTP\(S\) URL/);
+
+    const badArtifact = clone(rawPortal);
+    badArtifact.projects[0].models[0].artifacts[0].url = 'data:text/plain,hello';
+    expect(() => parsePortalData(badArtifact)).toThrow(/HTTP\(S\) URL/);
+  });
+
+  it('notifies subscribers only when applied data changes', () => {
+    let calls = 0;
+    const unsubscribe = subscribePortalData(() => {
+      calls += 1;
+    });
+
+    try {
+      applyPortalData(getPortalData());
+      expect(calls).toBe(0);
+
+      const changed = clone(rawPortal);
+      changed.name = `${changed.name} (updated)`;
+      applyPortalData(changed);
+      expect(calls).toBe(1);
+      expect(getPortalData().name).toBe(changed.name);
+
+      applyPortalData(rawPortal);
+      expect(calls).toBe(2);
+    } finally {
+      unsubscribe();
+    }
   });
 });

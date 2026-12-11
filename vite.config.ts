@@ -15,12 +15,17 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      // В dev форма входа грузится через Vite: у S3 CORS открыт только для
-      // www.kuronami.fun. В production auth.ts ходит в хранилище напрямую.
+      // В dev внешние файлы грузятся через Vite, чтобы не зависеть от CORS
+      // бакета. В production код ходит в хранилище напрямую.
       '/vendor/auth-login.js': {
         target: 'https://storage.yandexcloud.net',
         changeOrigin: true,
         rewrite: () => '/computer-hearing/auth-login/auth-login.js',
+      },
+      '/vendor/portal.json': {
+        target: 'https://storage.yandexcloud.net',
+        changeOrigin: true,
+        rewrite: () => '/computer-hearing/portal.json',
       },
     },
   },

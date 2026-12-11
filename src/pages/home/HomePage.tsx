@@ -1,6 +1,7 @@
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import type { ProjectId } from '@/data/portal';
 import { getProject, isProjectId } from '@/data/portal';
+import { usePortalData } from '@/data/usePortalData';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { StageControl } from '@/stage/support';
 import { Hero } from './Hero';
@@ -10,6 +11,7 @@ import { StageOffer } from './StageOffer';
 
 export function HomePage() {
   useDocumentTitle('Компьютерный слух — главная');
+  usePortalData();
 
   const stage = useOutletContext<StageControl>();
   const [searchParams, setSearchParams] = useSearchParams();
