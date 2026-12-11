@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Model, ProjectId } from '@/data/portal';
 import { getModelId, getModels, getModelsByAccuracy, getProject, getProjects, isProjectId } from '@/data/portal';
+import { usePortalData } from '@/data/usePortalData';
 import { useDocumentTitle } from '@/lib/hooks';
 import { Pill, SectionHeader } from '@/ui/ui';
 import { ModelCard } from './ModelCard';
@@ -42,6 +43,7 @@ function ApiDocsCard() {
 
 export function ModelsPage() {
   useDocumentTitle('Модели — Компьютерный слух');
+  usePortalData();
   const projects = getProjects();
   const [searchParams, setSearchParams] = useSearchParams();
 

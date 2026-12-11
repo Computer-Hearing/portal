@@ -23,7 +23,8 @@ export function ModelScatter({
   onSelectModel,
   className,
 }: ModelScatterProps) {
-  const data = useMemo(() => buildScatterData(getModels(projectId), projectId), [projectId]);
+  const models = getModels(projectId);
+  const data = useMemo(() => buildScatterData(models, projectId), [models, projectId]);
   const [hovered, setHovered] = useState<string | null>(null);
 
   const activePoint = data.points.find((point) => point.id === hovered) ?? null;

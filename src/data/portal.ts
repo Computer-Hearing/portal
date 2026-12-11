@@ -156,7 +156,24 @@ export function pickAccuracy(model: Pick<Model, 'evaluations'>): number | null {
   return null;
 }
 
+const KNOWN_PROJECT_IDS = new Set<string>(['traffic', 'road', 'siren', 'diag']);
+
+function assertHttpUrl(value: unknown, where: string): void {
+  if (typeof value !== 'string') {
+    throw new Error(`portal.json: ${where} must be an HTTP(S) URL`);
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('bad protocol');
+  } catch {
+    throw new Error(`portal.json: ${where} must be an HTTP(S) URL`);
+  }
+}
+
 function validatePortalData(portal: RawPortalData) {
+  if (!portal || typeof portal !== 'object' || Array.isArray(portal)) {
+    throw new Error('portal.json: expected an object');
+  }
   if (portal.schemaVersion !== 2) {
     throw new Error(`portal.json: unsupported schema version ${portal.schemaVersion}`);
   }
@@ -176,11 +193,20 @@ function validatePortalData(portal: RawPortalData) {
   };
 
   for (const project of portal.projects) {
+    if (!KNOWN_PROJECT_IDS.has(project.id)) {
+      throw new Error(`portal.json: unsupported project id "${project.id}"`);
+    }
     if (projectIds.has(project.id)) {
       throw new Error(`portal.json: duplicate project id "${project.id}"`);
     }
     projectIds.add(project.id);
     assertStatus(project.classesStatus, `project "${project.id}" classes`);
+    if (
+      !Array.isArray(project.classes)
+      || !project.classes.every((item) => typeof item === 'string')
+    ) {
+      throw new Error(`portal.json: project "${project.id}" classes must be a string array`);
+    }
 
     if (!Array.isArray(project.datasets) || project.datasets.length === 0) {
       throw new Error(`portal.json: project "${project.id}" has no datasets`);
@@ -199,6 +225,16 @@ function validatePortalData(portal: RawPortalData) {
       datasets.set(dataset.id, dataset);
       assertStatus(dataset.status, `dataset "${dataset.id}"`);
 
+      if (!Array.isArray(dataset.variants)) {
+        throw new Error(`portal.json: dataset "${dataset.id}" has no variants array`);
+      }
+      if (!Array.isArray(dataset.downloads)) {
+        throw new Error(`portal.json: dataset "${dataset.id}" has no downloads array`);
+      }
+      for (const [index, download] of dataset.downloads.entries()) {
+        assertHttpUrl(download.url, `dataset "${dataset.id}" download ${index + 1}`);
+      }
+
       const variantIds = new Set<string>();
       for (const variant of dataset.variants) {
         if (variantIds.has(variant.id)) {
@@ -208,6 +244,12 @@ function validatePortalData(portal: RawPortalData) {
         }
         variantIds.add(variant.id);
         assertStatus(variant.status, `variant "${variant.id}"`);
+        if (!Array.isArray(variant.downloads)) {
+          throw new Error(`portal.json: variant "${variant.id}" has no downloads array`);
+        }
+        for (const [index, download] of variant.downloads.entries()) {
+          assertHttpUrl(download.url, `variant "${variant.id}" download ${index + 1}`);
+        }
       }
     }
 
@@ -220,6 +262,29 @@ function validatePortalData(portal: RawPortalData) {
       }
       modelIds.add(model.id);
       assertStatus(model.status, `model "${model.id}"`);
+
+      if (!Array.isArray(model.trainingDatasets)) {
+        throw new Error(`portal.json: model "${model.id}" has no trainingDatasets array`);
+      }
+      if (!Array.isArray(model.evaluations)) {
+        throw new Error(`portal.json: model "${model.id}" has no evaluations array`);
+      }
+      if (!Array.isArray(model.artifacts)) {
+        throw new Error(`portal.json: model "${model.id}" has no artifacts array`);
+      }
+
+      for (const evaluation of model.evaluations) {
+        if (
+          !evaluation.metrics
+          || typeof evaluation.metrics !== 'object'
+          || Array.isArray(evaluation.metrics)
+        ) {
+          throw new Error(`portal.json: model "${model.id}" evaluation metrics must be an object`);
+        }
+      }
+      for (const [index, artifact] of model.artifacts.entries()) {
+        assertHttpUrl(artifact.url, `model "${model.id}" artifact ${index + 1}`);
+      }
 
       const refs = [
         ...model.trainingDatasets.map((ref) => ({ ref, where: 'trainingDatasets' })),
@@ -242,19 +307,73 @@ function validatePortalData(portal: RawPortalData) {
   }
 }
 
-const rawData = raw as unknown as RawPortalData;
-if (import.meta.env.DEV) validatePortalData(rawData);
-
-const data: PortalData = {
-  ...rawData,
-  projects: rawData.projects.map((project) => ({
-    ...project,
-    models: project.models.map((model) => ({
-      ...model,
-      accuracy: pickAccuracy(model),
+function buildPortalData(rawData: RawPortalData): PortalData {
+  return {
+    ...rawData,
+    projects: rawData.projects.map((project) => ({
+      ...project,
+      models: project.models.map((model) => ({
+        ...model,
+        accuracy: pickAccuracy(model),
+      })),
     })),
-  })),
-};
+  };
+}
+
+/**
+ * Проверяет и нормализует данные портала. Используется и для встроенного
+ * portal.json, и для данных, загруженных из S3.
+ */
+export function parsePortalData(value: unknown): PortalData {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('portal.json: expected an object');
+  }
+  const rawData = value as RawPortalData;
+  validatePortalData(rawData);
+  return buildPortalData(rawData);
+}
+
+const bundledData = parsePortalData(raw as unknown);
+let data = bundledData;
+
+type PortalDataListener = () => void;
+const portalDataListeners = new Set<PortalDataListener>();
+
+export function subscribePortalData(listener: PortalDataListener): () => void {
+  portalDataListeners.add(listener);
+  return () => {
+    portalDataListeners.delete(listener);
+  };
+}
+
+function notifyPortalData(): void {
+  for (const listener of portalDataListeners) listener();
+}
+
+function samePortalData(left: PortalData, right: PortalData): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+/**
+ * Применяет новые данные. Если данные совпадают с текущими, подписчики
+ * не уведомляются. При ошибке валидации текущие данные остаются нетронутыми.
+ */
+export function applyPortalData(value: unknown): PortalData {
+  const next = parsePortalData(value);
+  if (!samePortalData(data, next)) {
+    data = next;
+    notifyPortalData();
+  }
+  return data;
+}
+
+/** Возвращает встроенные данные. Используется в тестах. */
+export function resetPortalData(): void {
+  if (data !== bundledData) {
+    data = bundledData;
+    notifyPortalData();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Доступ к данным

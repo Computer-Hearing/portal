@@ -1,6 +1,7 @@
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import type { Model, ProjectId } from '@/data/portal';
 import { getModelId, getModelStats, getProject, getProjects, isProjectId } from '@/data/portal';
+import { usePortalData } from '@/data/usePortalData';
 import { useDocumentTitle } from '@/lib/hooks';
 import { Pill, SectionHeader } from '@/ui/ui';
 import { DatasetCard } from './DatasetCard';
@@ -10,6 +11,7 @@ import styles from './info.module.css';
 
 export function InfoPage() {
   useDocumentTitle('Карта моделей — Компьютерный слух');
+  usePortalData();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const projects = getProjects();
