@@ -107,3 +107,12 @@ export function ContainersIcon({ size = 40, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function AdminIcon({ size = 40, ...rest }: IconProps) {
+  return (
+    <svg {...base({ size, ...rest })}>
+      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+      <path d="M9.5 12.5l1.8 1.8 3.4-3.8" />
+    </svg>
+  );
+}

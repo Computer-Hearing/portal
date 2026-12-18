@@ -22,6 +22,16 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: () => '/computer-hearing/auth-login/auth-login.js',
       },
+      '/vendor/auth-admin.js': {
+        target: 'https://storage.yandexcloud.net',
+        changeOrigin: true,
+        rewrite: () => '/computer-hearing/auth-admin/auth-admin.js',
+      },
+      '/vendor/proxy-admin.js': {
+        target: 'https://storage.yandexcloud.net',
+        changeOrigin: true,
+        rewrite: () => '/computer-hearing/proxy-admin/proxy-admin.js',
+      },
       '/vendor/portal.json': {
         target: 'https://storage.yandexcloud.net',
         changeOrigin: true,

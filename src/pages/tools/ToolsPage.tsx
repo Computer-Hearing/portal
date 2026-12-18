@@ -3,6 +3,7 @@ import { useDocumentTitle } from '@/lib/hooks';
 import { SectionHeader } from '@/ui/ui';
 import { ChartIcon, ContainersIcon, FlaskIcon } from '@/ui/icons';
 import ui from '@/ui/ui.module.css';
+import { AdminBlock } from './AdminBlock';
 import styles from './tools.module.css';
 
 interface ToolCardProps {
@@ -68,6 +69,7 @@ export function ToolsPage() {
         {TOOLS.map((tool) => (
           <ToolCard key={tool.name} {...tool} />
         ))}
+        <AdminBlock />
       </div>
     </section>
   );

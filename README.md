@@ -173,6 +173,35 @@ VITE_INFERENCE_URL=http://localhost:8080/inference.js npm run dev
 
 По умолчанию — `https://inference.kuronami.fun/inference.js`.
 
+## Инструменты и админки
+
+На `/tools` рядом с карточками MLflow, Grafana и Portainer есть один блок
+«Администрирование». Он раскрывается по кнопке и показывает две внешние
+админки auth-proxy как вкладки:
+
+- «Пользователи и аудит» — `auth-admin.js`;
+- «Прокси-маршруты» — `proxy-admin.js`.
+
+Обе админки — отдельные ES-модули, которые портал загружает во время работы.
+Вкладка монтирует свой бандл при первом открытии; после переключения
+неактивная вкладка остаётся смонтированной и скрытой, чтобы не терять
+состояние. При сворачивании блока или уходе со страницы админки
+размонтируются. Ошибка загрузки показывается в самом блоке с кнопкой
+«Повторить».
+
+Адреса задаются при сборке:
+
+```bash
+VITE_AUTH_ADMIN_URL=https://storage.yandexcloud.net/computer-hearing/auth-admin/auth-admin.js
+VITE_PROXY_ADMIN_URL=https://storage.yandexcloud.net/computer-hearing/proxy-admin/proxy-admin.js
+```
+
+Обе админки обращаются к API на `VITE_AUTH_BASE_URL` (`/auth.v1.AdminService/*`
+и `/proxy.v1.AdminService/*`). В dev бандлы идут через Vite-proxy
+`/vendor/auth-admin.js` и `/vendor/proxy-admin.js`; для запросов к API
+auth-сервис должен разрешать CORS с origin дев-портала. В production CORS
+нужен для `https://www.kuronami.fun` и в S3, и на auth-сервисе.
+
 ## Авторизация
 
 Раздел `/tools` закрыт для неавторизованных. Админки и другие внутренние
