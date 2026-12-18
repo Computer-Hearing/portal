@@ -1,7 +1,6 @@
 // Админки auth-proxy собираются отдельно в ES-модули и раздаются из S3.
 // Портал загружает их по требованию, без пересборки: обновили бандл в
 // хранилище — после перезагрузки страницы открылась новая версия.
-import { AUTH_BASE_URL } from '@/lib/auth';
 
 export const AUTH_ADMIN_URL =
   import.meta.env.VITE_AUTH_ADMIN_URL
@@ -15,9 +14,11 @@ export const PROXY_ADMIN_URL =
     ? '/vendor/proxy-admin.js'
     : 'https://storage.yandexcloud.net/computer-hearing/proxy-admin/proxy-admin.js');
 
-// Обе админки ходят в сервисы на одном хосте auth-proxy:
+// Admin API auth-proxy обслуживает оба сервиса на отдельном admin-хосте:
 // /auth.v1.AdminService/* и /proxy.v1.AdminService/*.
-export const ADMIN_API_BASE_URL = AUTH_BASE_URL;
+export const ADMIN_API_BASE_URL = (
+  import.meta.env.VITE_ADMIN_API_URL || 'https://admin.kuronami.fun'
+).replace(/\/+$/, '');
 
 export type AdminId = 'auth' | 'proxy';
 

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTH_BASE_URL } from '@/lib/auth';
 import {
   ADMIN_API_BASE_URL,
   ADMIN_TABS,
@@ -14,13 +13,13 @@ describe('adminModules', () => {
     resetAdminModules();
   });
 
-  it('exposes two admin tabs on the shared auth API host', () => {
+  it('exposes two admin tabs on the dedicated admin API host', () => {
     expect(ADMIN_TABS.map((tab) => tab.id)).toEqual(['auth', 'proxy']);
     expect(ADMIN_TABS.map((tab) => tab.label)).toEqual([
       'Пользователи и аудит',
       'Прокси-маршруты',
     ]);
-    expect(ADMIN_API_BASE_URL).toBe(AUTH_BASE_URL);
+    expect(ADMIN_API_BASE_URL).toBe('https://admin.kuronami.fun');
     expect(AUTH_ADMIN_URL).toContain('auth-admin');
     expect(PROXY_ADMIN_URL).toContain('proxy-admin');
   });
