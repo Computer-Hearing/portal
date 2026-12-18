@@ -28,6 +28,7 @@ services:
         VITE_AUTH_LOGIN_URL: ${VITE_AUTH_LOGIN_URL:-https://storage.yandexcloud.net/computer-hearing/auth-login/auth-login.js}
         VITE_AUTH_BASE_URL: ${VITE_AUTH_BASE_URL:-https://auth.kuronami.fun}
         # Админки auth-proxy в блоке «Администрирование» на /tools
+        VITE_ADMIN_API_URL: ${VITE_ADMIN_API_URL:-https://admin.kuronami.fun}
         VITE_AUTH_ADMIN_URL: ${VITE_AUTH_ADMIN_URL:-https://storage.yandexcloud.net/computer-hearing/auth-admin/auth-admin.js}
         VITE_PROXY_ADMIN_URL: ${VITE_PROXY_ADMIN_URL:-https://storage.yandexcloud.net/computer-hearing/proxy-admin/proxy-admin.js}
         # Данные портала: обновляются в S3 без пересборки; встроенный JSON — fallback

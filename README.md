@@ -192,15 +192,21 @@ VITE_INFERENCE_URL=http://localhost:8080/inference.js npm run dev
 Адреса задаются при сборке:
 
 ```bash
+VITE_ADMIN_API_URL=https://admin.kuronami.fun
 VITE_AUTH_ADMIN_URL=https://storage.yandexcloud.net/computer-hearing/auth-admin/auth-admin.js
 VITE_PROXY_ADMIN_URL=https://storage.yandexcloud.net/computer-hearing/proxy-admin/proxy-admin.js
 ```
 
-Обе админки обращаются к API на `VITE_AUTH_BASE_URL` (`/auth.v1.AdminService/*`
-и `/proxy.v1.AdminService/*`). В dev бандлы идут через Vite-proxy
-`/vendor/auth-admin.js` и `/vendor/proxy-admin.js`; для запросов к API
-auth-сервис должен разрешать CORS с origin дев-портала. В production CORS
-нужен для `https://www.kuronami.fun` и в S3, и на auth-сервисе.
+Обе админки обращаются к API на `VITE_ADMIN_API_URL` (`/auth.v1.AdminService/*`
+и `/proxy.v1.AdminService/*`). Это отдельный admin-хост auth-proxy, а не
+`VITE_AUTH_BASE_URL` (он нужен только для входа и `/user/me`). На сервере
+admin-хост должен быть явным сайтом Caddy (`ADMIN_ADDR`/`ADMIN_HOST`) с
+разрешённым CORS для `https://www.kuronami.fun`.
+
+В dev бандлы идут через Vite-proxy `/vendor/auth-admin.js` и
+`/vendor/proxy-admin.js`; для запросов к admin API дев-портал тоже должен
+быть разрешён в CORS. В production CORS нужен для `https://www.kuronami.fun`
+и в S3, и на admin-хосте.
 
 ## Авторизация
 
