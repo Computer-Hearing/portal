@@ -25,15 +25,52 @@ npm test         # vitest
 
 ## Развёртывание
 
-Портал — только статические файлы, их раздаёт один Caddy. Всё нужное для
-этого лежит в `deployments/`, так же как в `audio-inference-service`:
+Портал — только статические файлы, их раздаёт один Caddy. Образ собирается из
+`deployments/dockerfiles/Caddy.Dockerfile`; готовый образ используется и в
+k3s, и в `docker-compose`.
+
+### k3s
+
+При `push` в `main` GitHub Actions (`.github/workflows/docker-publish.yml`)
+запускает тесты, собирает образ и публикует его в Docker Hub:
+
+- `docker.io/impeaone/portal:latest`;
+- `docker.io/impeaone/portal:sha-<коммит>`.
+
+Для workflow нужны секреты репозитория `DOCKERHUB_USERNAME` и
+`DOCKERHUB_TOKEN`. Переменные `VITE_*` вшиваются при сборке; по умолчанию
+используются production-адреса, как в `docker-compose.yaml`. Переопределить их
+можно одноимёнными repository variables GitHub Actions.
+
+Манифесты лежат в `deployments/k8s/`:
 
 ```
 deployments/
-  docker-compose.yaml            # сервис portal_caddy в сети computer-hearing
+  docker-compose.yaml            # локальный/альтернативный запуск
   dockerfiles/Caddy.Dockerfile   # node собирает портал -> caddy раздаёт dist/
   caddy/Caddyfile                # раздача сайта, кеширование, маршруты SPA
+  k8s/
+    namespace.yaml               # namespace portal
+    deployment.yaml              # образ impeaone/portal:latest, порт 80
+    service.yaml                 # ClusterIP portal:80
 ```
+
+```bash
+kubectl apply -f deployments/k8s/
+```
+
+Ingress в манифесты не входит: маршрут `www.kuronami.fun` на
+`portal.portal.svc.cluster.local:80` и TLS настраиваются в Traefik отдельно.
+После обновления образа в Docker Hub, чтобы подтянуть свежий `latest`:
+
+```bash
+kubectl rollout restart deployment/portal -n portal
+kubectl rollout status deployment/portal -n portal
+```
+
+### Docker Compose
+
+Альтернативный способ запуска — из папки `deployments/`:
 
 ```bash
 cd deployments
@@ -64,8 +101,8 @@ docker compose up -d --build
 
 - production: `https://storage.yandexcloud.net/computer-hearing/portal.json`;
 - dev: Vite-proxy `/vendor/portal.json` (не зависит от CORS бакета);
-- переопределение: `VITE_PORTAL_DATA_URL=... npm run dev` или
-  одноимённый build arg в `docker-compose.yaml`.
+- переопределение: `VITE_PORTAL_DATA_URL=... npm run dev`, repository
+  variable для GitHub Actions или одноимённый build arg в `docker-compose.yaml`.
 
 Ошибка сети, HTTP, JSON или валидации оставляет встроенные данные. Проверяются
 схема v2, известные проекты (`traffic`, `road`, `siren`, `diag`), уникальные
